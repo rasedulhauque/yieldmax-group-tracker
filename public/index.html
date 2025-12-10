@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>YieldMax Group Distribution Tracker</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background-color: #4ade80;
+      border-radius: 4px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #1f2937;
+    }
+
+    @media (max-width: 768px) {
+      .table-row {
+        display: flex;
+        flex-direction: column;
+        margin-bottom: 1rem;
+        padding: 1rem;
+        border: 1px solid #4ade80;
+        border-radius: 0.75rem;
+      }
+      .table-cell {
+        display: flex;
+        justify-content: space-between;
+        padding: 0.25rem 0;
+        font-size: 0.875rem;
+      }
+      .table-cell::before {
+        content: attr(data-label);
+        font-weight: 600;
+        color: #9ca3af;
+        margin-right: 0.5rem;
+      }
+      .table-header {
+        display: none;
+      }
+      #distribution-table {
+        display: block;
+      }
+      #distribution-table tbody {
+        display: flex;
+        flex-direction: column;
+      }
+      #distribution-table tr {
+        display: block;
+      }
+    }
+  </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen p-4 md:p-8 font-sans">
+  <div class="max-w-6xl mx-auto mb-8">
+    <h1 class="text-3xl md:text-4xl font-extrabold text-green-400 mb-2">
+      YieldMax Weekly Distribution Tracker
+    </h1>
+    <p id="headline-dates" class="text-gray-400 mb-3 text-sm md:text-base">
+      Loading latest distributions...
+    </p>
+
+    <!-- Tabs: Group 1 / 2 / 3 -->
+    <div class="flex flex-wrap gap-2 mb-4">
+      <button
+        id="tab-group1"
+        class="px-3 py-1.5 rounded-full text-sm font-semibold border border-gray-600 bg-gray-800 hover:bg-gray-700"
+      >
+        Group 1
+      </button>
+      <button
+        id="tab-group2"
+        class="px-3 py-1.5 rounded-full text-sm font-semibold border border-green-500 bg-green-600/20 text-green-200"
+      >
+        Group 2
+      </button>
+      <button
+        id="tab-group3"
+        class="px-3 py-1.5 rounded-full text-sm font-semibold border border-gray-600 bg-gray-800 hover:bg-gray-700"
+      >
+        Group 3
+      </button>
+    </div>
+
+    <div
+      class="bg-amber-900/40 border border-amber-500/70 p-4 rounded-lg text-xs md:text-sm mb-4"
+    >
+      <p class="font-semibold text-amber-200 mb-1">
+        ⚠️ Personal estimation tool only
+      </p>
+      <p class="text-amber-100">
+        Uses your server-side Finnhub API keys for current prices and combines
+        them with per-group JSON configs for the latest weekly distributions.
+        Distributions are variable and not guaranteed.
+      </p>
+    </div>
+
+    <div
+      class="flex flex-wrap items-center gap-2 text-xs md:text-sm text-gray-300"
+    >
+      <span id="refresh-info" class="px-2 py-1 bg-gray-800 rounded-full">
+        Auto-refresh: <span class="font-mono">5s</span>
+      </span>
+      <span id="ttl-info" class="px-2 py-1 bg-gray-800 rounded-full">
+        Price TTL: &mdash;
+      </span>
+      <span id="last-updated" class="px-2 py-1 bg-gray-800 rounded-full">
+        Last updated: &mdash;
+      </span>
+    </div>
+  </div>
+
+  <div
+    class="max-w-6xl mx-auto bg-gray-800 rounded-xl shadow-2xl overflow-hidden"
+  >
+    <div class="p-4 md:p-6 border-b border-gray-700">
+      <h2 class="text-xl md:text-2xl font-semibold mb-1">
+        Weekly Distribution – Sorted by Worth @ $75K
+      </h2>
+      <p class="text-gray-400 text-xs md:text-sm">
+        Columns show the estimated distribution you’d receive for different
+        investment sizes (25K / 50K / 75K / 100K) based on the announced
+        per-share distribution and latest price from Finnhub.
+      </p>
+    </div>
+
+    <div id="loading-indicator" class="text-center p-6 text-green-400">
+      <svg
+        class="animate-spin h-8 w-8 mx-auto"
+        xmlns="http://www.w3.org/2000/svg"
+        fill="none"
+        viewBox="0 0 24 24"
+      >
+        <circle
+          class="opacity-25"
+          cx="12"
+          cy="12"
+          r="10"
+          stroke="currentColor"
+          stroke-width="4"
+        ></circle>
+        <path
+          class="opacity-75"
+          fill="currentColor"
+          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+        ></path>
+      </svg>
+      <p class="mt-2 text-sm">Fetching prices and distributions...</p>
+    </div>
+
+    <div id="error-message" class="p-4 text-center text-red-400 hidden">
+      Could not load data. Check your server / Finnhub configuration.
+    </div>
+
+    <div class="overflow-x-auto custom-scrollbar">
+      <table
+        id="distribution-table"
+        class="min-w-full table-auto divide-y divide-gray-700 hidden"
+      >
+        <thead class="bg-gray-700 sticky top-0 z-10">
+          <tr class="table-header text-xs md:text-sm">
+            <th
+              class="px-3 py-3 text-left font-medium text-gray-300 uppercase tracking-wider"
+            >
+              Ticker
+            </th>
+            <th
+              class="px-3 py-3 text-left font-medium text-gray-300 uppercase tracking-wider"
+            >
+              Declared Date
+            </th>
+            <th
+              class="px-3 py-3 text-left font-medium text-gray-300 uppercase tracking-wider"
+            >
+              Ex-Date
+            </th>
+            <th
+              class="px-3 py-3 text-right font-medium text-gray-300 uppercase tracking-wider"
+            >
+              Price (USD)
+            </th>
+            <th
+              class="px-3 py-3 text-right font-medium text-gray-300 uppercase tracking-wider"
+            >
+              Worth ($25K)
+            </th>
+            <th
+              class="px-3 py-3 text-right font-medium text-gray-300 uppercase tracking-wider"
+            >
+              Worth ($50K)
+            </th>
+            <th
+              class="px-3 py-3 text-right font-medium text-gray-300 uppercase tracking-wider"
+            >
+              Worth ($75K)
+            </th>
+            <th
+              class="px-3 py-3 text-right font-medium text-gray-300 uppercase tracking-wider"
+            >
+              Worth ($100K)
+            </th>
+          </tr>
+        </thead>
+        <tbody
+          id="distribution-data-body"
+          class="bg-gray-800 divide-y divide-gray-700 text-xs md:text-sm"
+        ></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const REFRESH_INTERVAL_MS = 5000;
+    let currentGroup = 2; // default Group 2
+
+    const loadingEl = document.getElementById("loading-indicator");
+    const errorEl = document.getElementById("error-message");
+    const tableEl = document.getElementById("distribution-table");
+    const tableBodyEl = document.getElementById("distribution-data-body");
+    const headlineDatesEl = document.getElementById("headline-dates");
+    const ttlInfoEl = document.getElementById("ttl-info");
+    const refreshInfoEl = document.getElementById("refresh-info");
+    const lastUpdatedEl = document.getElementById("last-updated");
+
+    const tabGroup1 = document.getElementById("tab-group1");
+    const tabGroup2 = document.getElementById("tab-group2");
+    const tabGroup3 = document.getElementById("tab-group3");
+
+    // Set auto-refresh label
+    const refreshSpan = refreshInfoEl.querySelector("span.font-mono");
+    if (refreshSpan) {
+      refreshSpan.textContent = (REFRESH_INTERVAL_MS / 1000).toFixed(0) + "s";
+    }
+
+    function setLoading(isLoading) {
+      if (isLoading) {
+        loadingEl.classList.remove("hidden");
+        errorEl.classList.add("hidden");
+        tableEl.classList.add("hidden");
+      } else {
+        loadingEl.classList.add("hidden");
+      }
+    }
+
+    function showError(message) {
+      errorEl.textContent = message;
+      errorEl.classList.remove("hidden");
+      tableEl.classList.add("hidden");
+    }
+
+    function formatMoney(value, decimals = 2) {
+      if (typeof value !== "number" || !isFinite(value)) return "-";
+      return "$" + value.toFixed(decimals);
+    }
+
+    function formatPlainDate(plain) {
+      if (!plain) return "N/A";
+      const parts = plain.split("-");
+      if (parts.length !== 3) return plain;
+      const [y, m, d] = parts;
+      const date = new Date(Number(y), Number(m) - 1, Number(d));
+      if (Number.isNaN(date.getTime())) return plain;
+      return date.toLocaleDateString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      });
+    }
+
+    function updateTabStyles() {
+      const baseClasses =
+        "px-3 py-1.5 rounded-full text-sm font-semibold border transition";
+      const inactive =
+        baseClasses +
+        " border-gray-600 bg-gray-800 hover:bg-gray-700 text-gray-200";
+      const active =
+        baseClasses +
+        " border-green-500 bg-green-600/20 text-green-200";
+
+      tabGroup1.className = currentGroup === 1 ? active : inactive;
+      tabGroup2.className = currentGroup === 2 ? active : inactive;
+      tabGroup3.className = currentGroup === 3 ? active : inactive;
+    }
+
+    function renderTable(payload) {
+      const { rows, meta, asOf } = payload;
+      if (!Array.isArray(rows) || rows.length === 0) {
+        showError("No rows returned for this group.");
+        return;
+      }
+
+      const groupName = meta && meta.groupName ? meta.groupName : "Group ?";
+      const decl = meta && meta.declarationDate ? meta.declarationDate : "";
+      const ex = meta && meta.exDate ? meta.exDate : "";
+      const pay = meta && meta.paymentDate ? meta.paymentDate : "";
+
+      headlineDatesEl.textContent =
+        `${groupName} – ` +
+        `Declared: ${formatPlainDate(decl)}, ` +
+        `Ex-Date: ${formatPlainDate(ex)}, ` +
+        `Payment: ${formatPlainDate(pay)}`;
+
+      if (meta && meta.priceTtlMs) {
+        const sec = (meta.priceTtlMs / 1000).toFixed(0);
+        ttlInfoEl.textContent = `Price TTL: ~${sec}s (per ticker)`;
+      }
+
+      if (asOf) {
+        lastUpdatedEl.textContent =
+          "Last updated: " +
+          new Date(asOf).toLocaleTimeString(undefined, {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          });
+      }
+
+      tableBodyEl.innerHTML = "";
+
+      rows.forEach((item) => {
+        const row = document.createElement("tr");
+        row.classList.add("table-row", "hover:bg-gray-700/60", "transition");
+
+        const tickerCell = document.createElement("td");
+        tickerCell.className =
+          "table-cell px-3 py-2 whitespace-nowrap font-semibold text-sm md:text-base";
+        tickerCell.setAttribute("data-label", "Ticker");
+        tickerCell.innerHTML =
+          '<span class="px-2 py-1 rounded-md bg-green-600/30 text-green-300">' +
+          item.ticker +
+          "</span>";
+
+        const declCell = document.createElement("td");
+        declCell.className = "table-cell px-3 py-2 whitespace-nowrap";
+        declCell.setAttribute("data-label", "Declared");
+        declCell.textContent = formatPlainDate(item.declarationDate);
+
+        const exCell = document.createElement("td");
+        exCell.className = "table-cell px-3 py-2 whitespace-nowrap";
+        exCell.setAttribute("data-label", "Ex-Date");
+        exCell.textContent = formatPlainDate(item.exDate);
+
+        const priceCell = document.createElement("td");
+        priceCell.className =
+          "table-cell px-3 py-2 whitespace-nowrap text-right text-blue-300 font-semibold";
+        priceCell.setAttribute("data-label", "Price (USD)");
+        priceCell.textContent = formatMoney(item.price, 2);
+
+        const worth25Cell = document.createElement("td");
+        worth25Cell.className =
+          "table-cell px-3 py-2 whitespace-nowrap text-right text-gray-100";
+        worth25Cell.setAttribute("data-label", "Worth ($25K)");
+        worth25Cell.textContent = formatMoney(item.worth25k, 2);
+
+        const worth50Cell = document.createElement("td");
+        worth50Cell.className =
+          "table-cell px-3 py-2 whitespace-nowrap text-right text-gray-100";
+        worth50Cell.setAttribute("data-label", "Worth ($50K)");
+        worth50Cell.textContent = formatMoney(item.worth50k, 2);
+
+        const worth75Cell = document.createElement("td");
+        worth75Cell.className =
+          "table-cell px-3 py-2 whitespace-nowrap text-right text-yellow-300 font-bold";
+        worth75Cell.setAttribute("data-label", "Worth ($75K)");
+        worth75Cell.textContent = formatMoney(item.worth75k, 2);
+
+        const worth100Cell = document.createElement("td");
+        worth100Cell.className =
+          "table-cell px-3 py-2 whitespace-nowrap text-right text-green-300 font-bold";
+        worth100Cell.setAttribute("data-label", "Worth ($100K)");
+        worth100Cell.textContent = formatMoney(item.worth100k, 2);
+
+        row.appendChild(tickerCell);
+        row.appendChild(declCell);
+        row.appendChild(exCell);
+        row.appendChild(priceCell);
+        row.appendChild(worth25Cell);
+        row.appendChild(worth50Cell);
+        row.appendChild(worth75Cell);
+        row.appendChild(worth100Cell);
+
+        tableBodyEl.appendChild(row);
+      });
+
+      errorEl.classList.add("hidden");
+      tableEl.classList.remove("hidden");
+    }
+
+    async function fetchAndRender() {
+      try {
+        setLoading(true);
+        const resp = await fetch(`/api/group?group=${currentGroup}`);
+        if (!resp.ok) {
+          throw new Error("HTTP " + resp.status);
+        }
+        const data = await resp.json();
+        setLoading(false);
+        renderTable(data);
+      } catch (err) {
+        console.error(err);
+        setLoading(false);
+        showError("Failed to load data. " + (err.message || ""));
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      // Tab click handlers
+      tabGroup1.addEventListener("click", () => {
+        currentGroup = 1;
+        updateTabStyles();
+        fetchAndRender();
+      });
+      tabGroup2.addEventListener("click", () => {
+        currentGroup = 2;
+        updateTabStyles();
+        fetchAndRender();
+      });
+      tabGroup3.addEventListener("click", () => {
+        currentGroup = 3;
+        updateTabStyles();
+        fetchAndRender();
+      });
+
+      updateTabStyles();
+      fetchAndRender();
+      setInterval(fetchAndRender, REFRESH_INTERVAL_MS);
+    });
+  </script>
+</body>
+</html>

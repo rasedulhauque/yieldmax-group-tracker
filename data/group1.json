@@ -1,0 +1,9 @@
+{
+  "declarationDate": "2025-12-03",
+  "exDate": "2025-12-04",
+  "paymentDate": "2025-12-05",
+  "tickers": [
+    { "symbol": "ABC1", "distribution": 0.1234 },
+    { "symbol": "DEF1", "distribution": 0.2345 }
+  ]
+}

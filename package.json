@@ -1,0 +1,15 @@
+{
+  "name": "yieldmax-group-tracker",
+  "version": "1.0.0",
+  "description": "YieldMax Group 2 distribution tracker with Finnhub quotes",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2"
+  }
+}

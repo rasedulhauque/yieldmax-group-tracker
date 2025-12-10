@@ -1,0 +1,16 @@
+version: "3.9"
+
+services:
+  yieldmax-app:
+    build: .
+    container_name: yieldmax-groups
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    # Optional but nice: restart automatically unless you stop it
+    restart: unless-stopped
+    # Optional: mount data/public so you can edit JSON & HTML
+    volumes:
+      - ./data:/app/data:ro
+      - ./public:/app/public:ro
